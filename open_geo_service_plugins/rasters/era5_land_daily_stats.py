@@ -26,7 +26,6 @@ import numpy as np
 import xarray as xr
 from ecmwf.datastores import Client as _CdsClient
 from open_geo_service.streaming import BaseDatasetPlugin, daily_period_ids
-from open_geo_service.transforms.unit_conversion import kelvin_to_celsius
 
 from open_geo_service_plugins._netcdf import load_netcdf
 from open_geo_service_plugins.rasters._era5_land import (
@@ -47,7 +46,6 @@ _DAILY_STAT_VARIABLES: dict[str, str] = {
     "v10": "10m_v_component_of_wind",
     "sp": "surface_pressure",
 }
-_KELVIN_VARIABLES = {"t2m", "d2m"}
 _STATISTICS = {"mean": "daily_mean", "min": "daily_minimum", "max": "daily_maximum"}
 
 _BBox = tuple[float, float, float, float]
@@ -105,7 +103,8 @@ class ERA5LandCDSDailyStatisticPlugin(_MonthlyCachedCDSPlugin):
     """Daily mean, minimum or maximum of an ERA5-Land variable from CDS daily statistics.
 
     Days run in the instance's local time zone (``utc_offset_hours`` in
-    geoservice.yaml), which the CDS applies before aggregating.
+    geoservice.yaml), which the CDS applies before aggregating. Values keep the NetCDF's
+    units (kelvin for t2m and d2m); the ingest converts them to the template's.
 
     Template params:
         variable: ERA5-Land short name, one of ``_DAILY_STAT_VARIABLES``.
@@ -152,10 +151,7 @@ class ERA5LandCDSDailyStatisticPlugin(_MonthlyCachedCDSPlugin):
             target = Path(tmp) / "era5land_daily_stat.nc"
             _CdsClient().retrieve("derived-era5-land-daily-statistics", self._request(year, month, bbox), str(target))
             ds = load_netcdf(target)
-        ds = _rename_to_canonical(collapse_expver(ds[[self.variable]]))
-        if self.variable in _KELVIN_VARIABLES:
-            ds = kelvin_to_celsius(ds, {"variable": self.variable})
-        return ds
+        return _rename_to_canonical(collapse_expver(ds[[self.variable]]))
 
 
 class ERA5LandCDSDailyWindSpeedPlugin(_MonthlyCachedCDSPlugin):
