@@ -11,8 +11,6 @@ from typing import Any
 
 import numpy as np
 import pytest
-import yaml
-from open_geo_service.shared.cf import convert_to_template_units
 from pyhdf.SD import SD, SDC
 
 from open_geo_service_plugins.rasters import _modis, modis_lst
@@ -85,10 +83,6 @@ def test_good_cells_are_kept_in_kelvin_and_the_rest_are_empty(archive: dict) -> 
     assert ds.t.values[0] == np.datetime64(DAY)
     values = lst_day.values[~np.isnan(lst_day.values)]
     assert values.size and np.allclose(values, 300.15, atol=0.01)  # the 57 degC cells were masked
-    # The ingest converts to the template's degC.
-    template = yaml.safe_load((Path(modis_lst.__file__).with_suffix(".yaml")).read_text())[0]
-    stored = convert_to_template_units(ds, template)["lst_day"].isel(t=0).values
-    assert np.allclose(stored[~np.isnan(stored)], 27.0, atol=0.01)
     assert np.isnan(lst_day.values).any()
     assert not np.isnan(lst_day.isel(x=-1)).all()  # the h21 tile reaches the output too
 

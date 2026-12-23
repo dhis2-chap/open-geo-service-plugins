@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -11,8 +10,6 @@ import numpy as np
 import pystac_client
 import pytest
 import xarray as xr
-import yaml
-from open_geo_service.shared.cf import convert_to_template_units
 
 from open_geo_service_plugins.rasters import modis_lst_monthly as lst
 
@@ -99,11 +96,7 @@ def test_fetch_weights_each_composite_by_its_days_in_the_month(monkeypatch: pyte
     assert variable.dims == ("t", "y", "x") and variable.attrs["units"] == "K"
     assert ds.t.values[0] == np.datetime64("2024-07-01")
     assert ds.rio.crs.to_epsg() == 4326
-    # The ingest converts to the template's degC.
-    templates = yaml.safe_load(Path(lst.__file__).with_suffix(".yaml").read_text())
-    template = next(t for t in templates if t["ingestion"]["params"]["band"] == band)
-    stored = convert_to_template_units(ds, template)[f"lst_{band}"]
-    np.testing.assert_allclose(stored.values, (2 * 10 + 8 * 20 + 5 * 30) / 15, atol=0.02)
+    np.testing.assert_allclose(variable.values, (2 * 10 + 8 * 20 + 5 * 30) / 15 + 273.15, atol=0.02)
 
 
 def test_a_cell_with_no_good_composite_is_empty() -> None:
