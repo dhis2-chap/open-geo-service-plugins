@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -10,6 +11,8 @@ import numpy as np
 import pystac_client
 import pytest
 import xarray as xr
+import yaml
+from open_geo_service.shared.cf import convert_to_template_units
 
 from open_geo_service_plugins.rasters import modis_lst_monthly as lst
 
@@ -59,7 +62,7 @@ def test_the_monthly_mean_weights_composites_and_drops_fill_and_poor_quality() -
 
     mean = lst._weighted_mean(values, qc, weights).values
 
-    np.testing.assert_allclose(mean, [(2 * 10 + 8 * 20) / 10, 30.0], atol=0.02)
+    np.testing.assert_allclose(mean, [(2 * 10 + 8 * 20) / 10 + 273.15, 30.0 + 273.15], atol=0.02)
 
 
 @pytest.mark.parametrize("band", ["day", "night"])
@@ -93,10 +96,14 @@ def test_fetch_weights_each_composite_by_its_days_in_the_month(monkeypatch: pyte
     ds = lst.MODISLandSurfaceTemperatureMonthlyPlugin(band=band).fetch_period("2024-07", [85, 27, 86, 28])
 
     variable = ds[f"lst_{band}"]
-    assert variable.dims == ("t", "y", "x") and variable.attrs["units"] == "degC"
+    assert variable.dims == ("t", "y", "x") and variable.attrs["units"] == "K"
     assert ds.t.values[0] == np.datetime64("2024-07-01")
     assert ds.rio.crs.to_epsg() == 4326
-    np.testing.assert_allclose(variable.values, (2 * 10 + 8 * 20 + 5 * 30) / 15, atol=0.02)
+    # The ingest converts to the template's degC.
+    templates = yaml.safe_load(Path(lst.__file__).with_suffix(".yaml").read_text())
+    template = next(t for t in templates if t["ingestion"]["params"]["band"] == band)
+    stored = convert_to_template_units(ds, template)[f"lst_{band}"]
+    np.testing.assert_allclose(stored.values, (2 * 10 + 8 * 20 + 5 * 30) / 15, atol=0.02)
 
 
 def test_a_cell_with_no_good_composite_is_empty() -> None:

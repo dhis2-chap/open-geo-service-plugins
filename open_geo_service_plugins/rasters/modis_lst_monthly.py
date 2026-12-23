@@ -51,10 +51,10 @@ def _days_in_month(item: Any, year: int, month: int) -> int:
 
 
 def _weighted_mean(lst: xr.DataArray, qc: xr.DataArray, weights: xr.DataArray) -> xr.DataArray:
-    """The mean over `time` in °C of the good-quality pixels, each composite weighted by *weights*."""
+    """The mean over `time` in kelvin of the good-quality pixels, each composite weighted by *weights*."""
     good = (lst > 0) & (((qc >> 6) & 0b11) <= _QC_ERROR_MAX)
-    celsius = lst.astype("float32") * np.float32(_SCALE_K) - np.float32(273.15)
-    total = (celsius.where(good, 0) * weights).sum("time")
+    kelvin = lst.astype("float32") * np.float32(_SCALE_K)
+    total = (kelvin.where(good, 0) * weights).sum("time")
     weight = (good * weights).sum("time")
     return cast(xr.DataArray, total / weight.where(weight > 0))
 
@@ -122,6 +122,6 @@ class MODISLandSurfaceTemperatureMonthlyPlugin(BaseDatasetPlugin):
         monthly = _weighted_mean(loaded[lst_band], loaded[qc_band], weights).compute()
         monthly = monthly.rename({"latitude": "y", "longitude": "x"}).drop_vars("spatial_ref", errors="ignore")
         variable = f"lst_{self.band}"
-        monthly = monthly.assign_attrs(units="degC", long_name=f"MODIS {self.band}time land surface temperature")
+        monthly = monthly.assign_attrs(units="K", long_name=f"MODIS {self.band}time land surface temperature")
         ds = monthly.to_dataset(name=variable).rio.write_crs("EPSG:4326")
         return cast(xr.Dataset, ds.expand_dims({"t": [np.datetime64(f"{period_id}-01", "ns")]}))
