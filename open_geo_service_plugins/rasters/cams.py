@@ -28,6 +28,7 @@ import xarray as xr
 from ecmwf.datastores import Client as _Client
 from open_geo_service.streaming import daily_period_ids
 
+from open_geo_service_plugins import _core  # noqa: F401  # refuses a core that does not convert units
 from open_geo_service_plugins._netcdf import load_netcdf
 from open_geo_service_plugins.rasters.era5_land_daily_stats import _MonthlyCachedCDSPlugin
 

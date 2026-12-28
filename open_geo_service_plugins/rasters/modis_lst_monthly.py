@@ -23,6 +23,7 @@ import numpy as np
 import xarray as xr
 from open_geo_service.streaming import BaseDatasetPlugin, monthly_period_ids
 
+from open_geo_service_plugins import _core  # noqa: F401  # refuses a core that does not convert units
 from open_geo_service_plugins.rasters.modis_vi import _latest_items
 
 _STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1"

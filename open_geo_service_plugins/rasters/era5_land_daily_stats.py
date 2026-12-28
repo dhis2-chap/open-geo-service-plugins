@@ -27,6 +27,7 @@ import xarray as xr
 from ecmwf.datastores import Client as _CdsClient
 from open_geo_service.streaming import BaseDatasetPlugin, daily_period_ids
 
+from open_geo_service_plugins import _core  # noqa: F401  # refuses a core that does not convert units
 from open_geo_service_plugins._netcdf import load_netcdf
 from open_geo_service_plugins.rasters._era5_land import (
     cds_fallback_area,
