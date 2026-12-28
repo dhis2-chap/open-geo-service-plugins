@@ -6,8 +6,9 @@ are empty.
 
 Each day's tiles give ``LST_Day_1km`` (kelvin as 0.02 x stored value, 0 is fill) and the
 ``QC_Day`` quality bitfield. A cell is kept when the mandatory quality flag says good quality
-(bits 0-1 are 0) and the average LST error is at most 2 K (bits 6-7 are 0 or 1); the value is
-converted to degrees Celsius. See ``_modis`` for how tiles are found, read and mosaicked.
+(bits 0-1 are 0) and the average LST error is at most 2 K (bits 6-7 are 0 or 1). Values are
+returned in kelvin, for the ingest to convert to the template's units. See ``_modis`` for how
+tiles are found, read and mosaicked.
 """
 
 from __future__ import annotations
@@ -20,13 +21,13 @@ import numpy as np
 import xarray as xr
 from open_geo_service.streaming import BaseDatasetPlugin, daily_period_ids
 
+from open_geo_service_plugins import _core  # noqa: F401  # refuses a core that does not convert units
 from open_geo_service_plugins.rasters import _modis
 
 _SHORT_NAME = "MOD11A1"
 _VERSION = "061"
 _LST, _QC = "LST_Day_1km", "QC_Day"
 _SCALE = 0.02
-_KELVIN = 273.15
 _FIRST_DAY = "2000-02-24"
 # A small land area, to find the latest published day.
 _PROBE_BBOX = [29.5, -2.0, 29.6, -1.9]
@@ -44,15 +45,15 @@ def good_quality(qc: np.ndarray) -> np.ndarray:
     return ((qc & 0b11) == 0) & (((qc >> 6) & 0b11) <= 1)
 
 
-def _read_celsius(path: Path) -> np.ndarray:
+def _read_kelvin(path: Path) -> np.ndarray:
     fields = _modis.read_fields(path, (_LST, _QC))
     raw = fields[_LST]
     keep = good_quality(fields[_QC]) & (raw > 0)
-    return np.where(keep, raw.astype("float32") * np.float32(_SCALE) - np.float32(_KELVIN), np.nan).astype("float32")
+    return np.where(keep, raw.astype("float32") * np.float32(_SCALE), np.nan).astype("float32")
 
 
 class MODISLSTDayPlugin(BaseDatasetPlugin):
-    """Daily good-quality daytime land surface temperature (degrees Celsius) from MOD11A1.
+    """Daily good-quality daytime land surface temperature (kelvin) from MOD11A1.
 
     Template params:
         resolution: output grid spacing in degrees (default 1/120, about 1 km).
@@ -77,7 +78,7 @@ class MODISLSTDayPlugin(BaseDatasetPlugin):
         granules = _modis.granules_for_day(_SHORT_NAME, _VERSION, day, bbox)
         if not granules:
             raise RuntimeError(f"No MOD11A1 land surface temperature for {day} over {bbox}")
-        celsius = _modis.mosaic(granules, bbox, self.resolution, _read_celsius, np.nan, "float32")
-        celsius.attrs = {"units": "degC", "long_name": "daytime land surface temperature"}
-        ds = celsius.to_dataset(name="lst_day")
+        kelvin = _modis.mosaic(granules, bbox, self.resolution, _read_kelvin, np.nan, "float32")
+        kelvin.attrs = {"units": "K", "long_name": "daytime land surface temperature"}
+        ds = kelvin.to_dataset(name="lst_day")
         return cast(xr.Dataset, ds.expand_dims({"t": [np.datetime64(day, "ns")]}))

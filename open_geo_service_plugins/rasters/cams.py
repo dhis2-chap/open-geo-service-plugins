@@ -28,6 +28,7 @@ import xarray as xr
 from ecmwf.datastores import Client as _Client
 from open_geo_service.streaming import daily_period_ids
 
+from open_geo_service_plugins import _core  # noqa: F401  # refuses a core that does not convert units
 from open_geo_service_plugins._netcdf import load_netcdf
 from open_geo_service_plugins.rasters.era5_land_daily_stats import _MonthlyCachedCDSPlugin
 
@@ -37,11 +38,12 @@ _FORECASTS = "cams-global-atmospheric-composition-forecasts"
 _GRID_STEP = 0.75
 _HOURS = [0, 3, 6, 9, 12, 15, 18, 21]
 
-# Open Geo Service variable -> (ADS request name, NetCDF short name, scale to Open Geo Service units, units)
-_VARIABLES: dict[str, tuple[str, str, float, str]] = {
-    "duaod550": ("dust_aerosol_optical_depth_550nm", "duaod550", 1.0, "1"),
-    "pm10": ("particulate_matter_10um", "pm10", 1e9, "ug m-3"),  # kg m-3 -> ug m-3
-    "pm2p5": ("particulate_matter_2.5um", "pm2p5", 1e9, "ug m-3"),
+# Open Geo Service variable -> (ADS request name, NetCDF short name, units the ADS gives).
+# The ingest converts them to the template's units (kg m-3 to ug m-3).
+_VARIABLES: dict[str, tuple[str, str, str]] = {
+    "duaod550": ("dust_aerosol_optical_depth_550nm", "duaod550", "1"),
+    "pm10": ("particulate_matter_10um", "pm10", "kg m-3"),
+    "pm2p5": ("particulate_matter_2.5um", "pm2p5", "kg m-3"),
 }
 
 _BBox = tuple[float, float, float, float]
@@ -139,12 +141,12 @@ class CAMSDailyMeanPlugin(_MonthlyCachedCDSPlugin):
         local = hourly.assign_coords(t=hourly["t"] + np.timedelta64(int(offset.total_seconds()), "s"))
         daily = local.resample(t="1D").mean()
         daily = daily.sel(t=slice(f"{year}-{month:02d}-01", f"{year}-{month:02d}-{last_day:02d}"))
-        _, _, scale, units = _VARIABLES[self.variable]
-        out = (daily[self.variable] * scale).astype("float32").assign_attrs(units=units)
+        _, _, units = _VARIABLES[self.variable]
+        out = daily[self.variable].astype("float32").assign_attrs(units=units)
         return out.to_dataset(name=self.variable)
 
     def _retrieve(self, collection: str, first: date, last: date, bbox: _BBox) -> xr.Dataset:
-        request_name, short_name, _, _ = _VARIABLES[self.variable]
+        request_name, short_name, _ = _VARIABLES[self.variable]
         request: dict[str, Any] = {
             "variable": [request_name],
             "date": f"{first.isoformat()}/{last.isoformat()}",

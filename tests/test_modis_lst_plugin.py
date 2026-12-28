@@ -68,7 +68,7 @@ def test_quality_flags() -> None:
     assert modis_lst.good_quality(qc).tolist() == [True, True, False, False, False, False]
 
 
-def test_good_cells_become_celsius_and_the_rest_are_empty(archive: dict) -> None:
+def test_good_cells_are_kept_in_kelvin_and_the_rest_are_empty(archive: dict) -> None:
     lst, qc = _tile(WARM, 0)
     # 57 degC flagged as other quality along h20's eastern edge, which lies inside the extent
     lst[:, -6:] = round(330.15 / 0.02)
@@ -79,10 +79,10 @@ def test_good_cells_become_celsius_and_the_rest_are_empty(archive: dict) -> None
     ds = modis_lst.MODISLSTDayPlugin(resolution=0.05).fetch_period(DAY, BBOX)
     lst_day = ds["lst_day"].isel(t=0)
 
-    assert ds.rio.crs.to_epsg() == 4326 and lst_day.attrs["units"] == "degC"
+    assert ds.rio.crs.to_epsg() == 4326 and lst_day.attrs["units"] == "K"
     assert ds.t.values[0] == np.datetime64(DAY)
     values = lst_day.values[~np.isnan(lst_day.values)]
-    assert values.size and np.allclose(values, 27.0, atol=0.01)  # the 57 degC cells were masked
+    assert values.size and np.allclose(values, 300.15, atol=0.01)  # the 57 degC cells were masked
     assert np.isnan(lst_day.values).any()
     assert not np.isnan(lst_day.isel(x=-1)).all()  # the h21 tile reaches the output too
 
